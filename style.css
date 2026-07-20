@@ -1,0 +1,98 @@
+.visitorstats-dashboard {
+    margin: 0;
+}
+
+.visitorstats-admin-controls {
+    margin: 0 0 1rem;
+}
+
+.visitorstats-admin-controls-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.visitorstats-window-button {
+    display: inline-block;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid #c9d2e3;
+    background: #fff;
+    color: #234;
+    text-decoration: none;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.visitorstats-window-button.is-active {
+    border-color: #2f6fed;
+    background: #2f6fed;
+    color: #fff;
+}
+
+.visitorstats-range-text {
+    font-size: 1.15rem;
+    line-height: 1.4;
+    margin: 0 0 0.75rem;
+}
+
+.visitorstats-kpi-grid {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin: 1rem 0 1.5rem;
+}
+
+.visitorstats-kpi-card {
+    min-width: 160px;
+    padding: 0.9rem 1rem;
+    border: 1px solid #d9e1ee;
+    border-radius: 10px;
+    background: #f8fbff;
+}
+
+.visitorstats-kpi-label {
+    font-size: 0.85rem;
+    color: #567;
+}
+
+.visitorstats-kpi-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #123;
+}
+
+.visitorstats-empty {
+    color: #b00020;
+}
+
+.visitorstats-table {
+    width: 100%;
+    margin: 1.5rem 0;
+}
+
+.visitorstats-table.sources {
+    margin-top: 0.75rem;
+}
+
+.visitorstats-page-link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    text-decoration: none;
+}
+
+.visitorstats-page-icon {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    flex: 0 0 24px;
+}
+
+.visitorstats-sources-wrap {
+    margin: 1rem 0 1.5rem;
+}
+
+.visitorstats-sources-canvas {
+    max-height: 500px;
+}

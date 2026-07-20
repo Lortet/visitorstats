@@ -1,0 +1,7 @@
+base   visitorstats
+author Gabriel CHOIMET
+email  gabriel.choimet@pompiersparis.fr
+date   2025-04-08
+name   VisitorStats
+desc   Affiche les statistiques de visite
+url    https://www.dokuwiki.org/plugin:visitorstats
