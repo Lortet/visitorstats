@@ -167,7 +167,7 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 				$initialAggregates['sourcesStats'],
 				$scopeId,
 				$syncCallbackName,
-				array_keys($aggregates['sourcesStats'])
+				array_keys($this->aggregateSourceDetailsFromDaySourceStats($aggregates['daySourceStats'] ?? []))
 			);
 			$html .= '<h2>Pages les plus vues</h2>';
 			$html .= $this->renderRangePagesTable($pageCounts, $limit, $order, $window, $scopeId . '_pages', $sortLinkBuilder);
@@ -983,9 +983,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			$start = $startDate->format('Y-m-d');
 			$end = $endDate->format('Y-m-d');
 
-			$dailyStats = [];
-			$sourcesStats = [];
-			$sourceDetails = [];
 			$daySourceStats = [];
 			$pageCounts = [];
 
@@ -993,10 +990,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 				if ($date < $start || $date > $end) continue;
 
 				$daySourceStats[$date] = [];
-				$dailyStats[$date] = [
-					'totalVisits' => 0,
-					'uniqueVisitors' => [],
-				];
 
 				foreach ($sourcesByDate as $sourceName => $sourceDetailsForDay) {
 					$visits = (int)($sourceDetailsForDay['visits'] ?? 0);
@@ -1007,21 +1000,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 						'visits' => $visits,
 						'uids' => $uids,
 					];
-					$dailyStats[$date]['totalVisits'] += $visits;
-					foreach ($uids as $uid => $present) {
-						$dailyStats[$date]['uniqueVisitors'][$uid] = true;
-					}
-					$sourcesStats[$sourceName] = ($sourcesStats[$sourceName] ?? 0) + $visits;
-					if (!isset($sourceDetails[$sourceName])) {
-						$sourceDetails[$sourceName] = [
-							'visits' => 0,
-							'uids' => [],
-						];
-					}
-					$sourceDetails[$sourceName]['visits'] += $visits;
-					foreach ($uids as $uid => $present) {
-						$sourceDetails[$sourceName]['uids'][$uid] = true;
-					}
 				}
 			}
 
@@ -1029,8 +1007,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 				$pageDays = [];
 				$total = 0;
 				$unique = [];
-				$pageSources = [];
-
 				foreach (($details['days'] ?? []) as $date => $sourcesByDate) {
 					if ($date < $start || $date > $end) continue;
 
@@ -1048,16 +1024,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 						foreach ($uids as $uid => $present) {
 							$unique[$uid] = true;
 						}
-						if (!isset($pageSources[$sourceName])) {
-							$pageSources[$sourceName] = [
-								'visits' => 0,
-								'uids' => [],
-							];
-						}
-						$pageSources[$sourceName]['visits'] += $visits;
-						foreach ($uids as $uid => $present) {
-							$pageSources[$sourceName]['uids'][$uid] = true;
-						}
 					}
 				}
 
@@ -1066,19 +1032,107 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 				$pageCounts[$pageId] = [
 					'total' => $total,
 					'unique' => $unique,
-					'sources' => $pageSources,
 					'days' => $pageDays,
 				];
 			}
 
+			$derivedStats = $this->buildDailyStatsFromDaySourceStats($daySourceStats);
+
 			return [
-				'hasLogs' => !empty($dailyStats),
-				'dailyStats' => $dailyStats,
-				'sourcesStats' => $sourcesStats,
-				'sourceDetails' => $sourceDetails,
+				'hasLogs' => !empty($derivedStats['dailyStats']),
+				'dailyStats' => $derivedStats['dailyStats'],
+				'sourcesStats' => $derivedStats['sourcesStats'],
 				'daySourceStats' => $daySourceStats,
 				'pageCounts' => $pageCounts,
 			];
+		}
+
+		private function buildDailyStatsFromDaySourceStats(array $daySourceStats): array {
+			$dailyStats = [];
+			$sourcesStats = [];
+
+			foreach ($daySourceStats as $date => $sourcesByDate) {
+				if (!is_array($sourcesByDate)) continue;
+
+				$dailyStats[$date] = [
+					'totalVisits' => 0,
+					'uniqueVisitors' => [],
+				];
+
+				foreach ($sourcesByDate as $sourceName => $details) {
+					$visits = (int)($details['visits'] ?? 0);
+					$uids = $details['uids'] ?? [];
+					if (!is_array($uids)) $uids = [];
+
+					$dailyStats[$date]['totalVisits'] += $visits;
+					foreach ($uids as $uid => $present) {
+						$dailyStats[$date]['uniqueVisitors'][$uid] = true;
+					}
+
+					$sourcesStats[$sourceName] = ($sourcesStats[$sourceName] ?? 0) + $visits;
+				}
+			}
+
+			ksort($dailyStats);
+
+			return [
+				'dailyStats' => $dailyStats,
+				'sourcesStats' => $sourcesStats,
+			];
+		}
+
+		private function aggregateSourceDetailsFromDaySourceStats(array $daySourceStats): array {
+			$sourceDetails = [];
+
+			foreach ($daySourceStats as $sourcesByDate) {
+				if (!is_array($sourcesByDate)) continue;
+				foreach ($sourcesByDate as $sourceName => $details) {
+					$visits = (int)($details['visits'] ?? 0);
+					$uids = $details['uids'] ?? [];
+					if (!is_array($uids)) $uids = [];
+
+					if (!isset($sourceDetails[$sourceName])) {
+						$sourceDetails[$sourceName] = [
+							'visits' => 0,
+							'uids' => [],
+						];
+					}
+
+					$sourceDetails[$sourceName]['visits'] += $visits;
+					foreach ($uids as $uid => $present) {
+						$sourceDetails[$sourceName]['uids'][$uid] = true;
+					}
+				}
+			}
+
+			return $sourceDetails;
+		}
+
+		private function aggregatePageSourcesFromDays(array $pageDays): array {
+			$pageSources = [];
+
+			foreach ($pageDays as $sourcesByDate) {
+				if (!is_array($sourcesByDate)) continue;
+				foreach ($sourcesByDate as $sourceName => $details) {
+					$visits = (int)($details['visits'] ?? 0);
+					$uids = $details['uids'] ?? [];
+					if (!is_array($uids)) $uids = [];
+
+					if (!isset($pageSources[$sourceName])) {
+						$pageSources[$sourceName] = [
+							'visits' => 0,
+							'uids' => [],
+						];
+					}
+
+					$pageSources[$sourceName]['visits'] += $visits;
+					foreach ($uids as $uid => $present) {
+						$pageSources[$sourceName]['uids'][$uid] = true;
+					}
+				}
+			}
+
+			return $pageSources;
 		}
 
 		private function buildAdminClientDataset($aggregates, $window, DateTime $startDate, DateTime $endDate) {
@@ -1086,9 +1140,10 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 
 		$pagesicon = plugin_load('helper', 'pagesicon');
 		$startPage = (string)($conf['start'] ?? 'start');
-		$sourceOrder = array_values(array_keys($aggregates['sourceDetails'] ?? []));
+		$sourceDetails = $this->aggregateSourceDetailsFromDaySourceStats($aggregates['daySourceStats'] ?? []);
+		$sourceOrder = array_values(array_keys($sourceDetails));
 		$sources = [];
-		foreach (($aggregates['sourceDetails'] ?? []) as $sourceName => $details) {
+		foreach ($sourceDetails as $sourceName => $details) {
 			$sources[] = [
 				'name' => (string)$sourceName,
 				'visits' => (int)($details['visits'] ?? 0),
@@ -1100,7 +1155,7 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		foreach (($aggregates['pageCounts'] ?? []) as $pageId => $details) {
 			$iconHtml = $this->renderPageIconHtml($pagesicon, (string)$pageId);
 			$pageSources = [];
-			foreach (($details['sources'] ?? []) as $sourceName => $sourceDetails) {
+			foreach ($this->aggregatePageSourcesFromDays($details['days'] ?? []) as $sourceName => $sourceDetails) {
 				$pageSources[(string)$sourceName] = [
 					'visits' => (int)($sourceDetails['visits'] ?? 0),
 					'uids' => array_values(array_keys($sourceDetails['uids'] ?? [])),
@@ -1906,9 +1961,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		$startStamp = $startDate->format('Y-m-d 00:00:00');
 		$endStamp = $endDate->format('Y-m-d 23:59:59');
 
-		$dailyStats = [];
-		$sourcesStats = [];
-		$sourceDetails = [];
 		$daySourceStats = [];
 		$pageCounts = [];
 		$hasLogs = false;
@@ -1921,9 +1973,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			$includeNamespaces,
 			$startStamp,
 			$endStamp,
-			&$dailyStats,
-			&$sourcesStats,
-			&$sourceDetails,
 			&$daySourceStats,
 			&$pageCounts,
 			&$hasLogs
@@ -1936,28 +1985,7 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 
 			$date = substr($log['timestamp'], 0, 10);
 			$uid = $log['uid'];
-			if (!isset($dailyStats[$date])) {
-				$dailyStats[$date] = [
-					'totalVisits' => 0,
-					'uniqueVisitors' => [],
-				];
-			}
-			$dailyStats[$date]['totalVisits']++;
-			$dailyStats[$date]['uniqueVisitors'][$uid] = true;
-
 			$sourceName = $log['sourceName'] ?? '?';
-			if (!isset($sourcesStats[$sourceName])) {
-				$sourcesStats[$sourceName] = 0;
-			}
-			$sourcesStats[$sourceName]++;
-			if (!isset($sourceDetails[$sourceName])) {
-				$sourceDetails[$sourceName] = [
-					'visits' => 0,
-					'uids' => [],
-				];
-			}
-			$sourceDetails[$sourceName]['visits']++;
-			$sourceDetails[$sourceName]['uids'][$uid] = true;
 
 			if (!isset($daySourceStats[$date])) {
 				$daySourceStats[$date] = [];
@@ -1974,22 +2002,9 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			$pageId = $log['ressource'];
 			if (!isset($pageCounts[$pageId])) {
 				$pageCounts[$pageId] = [
-					'total' => 0,
-					'unique' => [],
-					'sources' => [],
 					'days' => [],
 				];
 			}
-			$pageCounts[$pageId]['total']++;
-			$pageCounts[$pageId]['unique'][$uid] = true;
-			if (!isset($pageCounts[$pageId]['sources'][$sourceName])) {
-				$pageCounts[$pageId]['sources'][$sourceName] = [
-					'visits' => 0,
-					'uids' => [],
-				];
-			}
-			$pageCounts[$pageId]['sources'][$sourceName]['visits']++;
-			$pageCounts[$pageId]['sources'][$sourceName]['uids'][$uid] = true;
 			if (!isset($pageCounts[$pageId]['days'][$date])) {
 				$pageCounts[$pageId]['days'][$date] = [];
 			}
@@ -2005,9 +2020,6 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 
 		return [
 			'hasLogs' => $hasLogs,
-			'dailyStats' => $dailyStats,
-			'sourcesStats' => $sourcesStats,
-			'sourceDetails' => $sourceDetails,
 			'daySourceStats' => $daySourceStats,
 			'pageCounts' => $pageCounts,
 		];
@@ -2236,6 +2248,13 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 						return (string)$sourceName;
 					}
 				}
+
+				if (($rule['type'] ?? '') === 'regex' && $sourceHost !== '') {
+					$pattern = (string)($rule['value'] ?? '');
+					if ($pattern !== '' && @preg_match($pattern, $sourceHost)) {
+						return (string)$sourceName;
+					}
+				}
 			}
 		}
 
@@ -2248,6 +2267,10 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			return ['type' => 'literal', 'value' => ''];
 		}
 
+		if ($this->isRegexIncomingLinkRule($raw)) {
+			return ['type' => 'regex', 'value' => $raw];
+		}
+
 		$host = $this->extractSourceHost($raw);
 		if ($host !== '') {
 			return ['type' => 'host', 'value' => $host];
@@ -2258,6 +2281,14 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		}
 
 		return ['type' => 'literal', 'value' => strtolower($raw)];
+	}
+
+	private function isRegexIncomingLinkRule($raw) {
+		$raw = trim((string)$raw);
+		if ($raw === '') return false;
+		if (substr($raw, 0, 1) !== '/') return false;
+
+		return @preg_match($raw, '') !== false;
 	}
 
 	private function extractSourceHost($url) {
