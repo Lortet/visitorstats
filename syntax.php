@@ -2005,8 +2005,8 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		$ignoreIncomingLinks = array_filter(array_map('trim', explode(';', (string)$this->getConf('ignore_incoming_links'))));
 		$ignoreNamespacesRegex = $this->getConf('ignore_namespaces');
 		$incomingLinks = $this->getIncomingLinks($this->getConf('incoming_links'));
-		$startStamp = $startDate->format('Y-m-d 00:00:00');
-		$endStamp = $endDate->format('Y-m-d 23:59:59');
+		$startStamp = (clone $startDate)->setTime(0, 0, 0)->getTimestamp();
+		$endStamp = (clone $endDate)->setTime(23, 59, 59)->getTimestamp();
 
 		$daySourceStats = [];
 		$pageCounts = [];
@@ -2026,11 +2026,12 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		) {
 			$log = $this->normalizeAndFilterLog($log, $ignoreAdmins, $ignoreIncomingLinks, $ignoreNamespacesRegex, $incomingLinks, $includeNamespaces);
 			if ($log === null) return;
-			if ($log['timestamp'] < $startStamp || $log['timestamp'] > $endStamp) return;
+			if (($log['timestamp_unix'] ?? null) === null) return;
+			if ($log['timestamp_unix'] < $startStamp || $log['timestamp_unix'] > $endStamp) return;
 
 			$hasLogs = true;
 
-			$date = substr($log['timestamp'], 0, 10);
+			$date = (string)$log['date'];
 			$uid = $log['uid'];
 			$sourceName = $log['sourceName'] ?? '?';
 
@@ -2130,6 +2131,13 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			return null;
 		}
 
+		$timestamp = $this->parseLogTimestamp((string)($log['timestamp'] ?? ''));
+		if ($timestamp === null) {
+			return null;
+		}
+		$log['timestamp_unix'] = $timestamp;
+		$log['date'] = date('Y-m-d', $timestamp);
+
 		if (!empty($ignoreNamespacesRegex) && preg_match($ignoreNamespacesRegex, $log['ressource'])) {
 			return null;
 		}
@@ -2153,6 +2161,19 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 		}
 
 		return $log;
+	}
+
+	private function parseLogTimestamp(string $timestamp): ?int
+	{
+		$timestamp = trim($timestamp);
+		if ($timestamp === '') return null;
+
+		$parsed = strtotime($timestamp);
+		if ($parsed === false) {
+			return null;
+		}
+
+		return $parsed;
 	}
 
 	private function parseNamespacesFilter($raw) {
