@@ -17,26 +17,30 @@ class action_plugin_visitorstats_prosemirror extends \dokuwiki\Extension\ActionP
         global $JSINFO;
         if (!isset($JSINFO['plugins'])) $JSINFO['plugins'] = [];
         if (!isset($JSINFO['plugins']['visitorstats'])) $JSINFO['plugins']['visitorstats'] = [];
-        $JSINFO['plugins']['visitorstats']['is_admin'] = auth_isadmin();
+        $JSINFO['plugins']['visitorstats']['show_in_editor_menu'] = (bool)$this->getConf('show_in_editor_menu');
     }
 
     public function handleRender(Doku_Event $event)
     {
         $data = $event->data;
         $name = (string)($data['name'] ?? '');
-        if ($name !== 'visitorstats' && $name !== 'plugin_visitorstats' && substr($name, -12) !== 'visitorstats') return;
+        if (
+            $name !== 'visitorstatstop' &&
+            $name !== 'plugin_visitorstats' &&
+            substr($name, -15) !== 'visitorstatstop'
+        ) return;
 
         $event->preventDefault();
         $event->stopPropagation();
 
         $syntax = trim((string)($data['match'] ?? ''));
         if ($syntax === '') {
-            $syntax = '{{visitorstats>30d#15##6m}}';
+            $syntax = '{{visitorstatstop>30d#10#}}';
         }
 
         $node = new Node('dwplugin_block');
         $node->attr('class', 'dwplugin');
-        $node->attr('data-pluginname', 'visitorstats');
+        $node->attr('data-pluginname', 'visitorstatstop');
 
         $textNode = new Node('text');
         $textNode->setText($syntax);
@@ -47,7 +51,8 @@ class action_plugin_visitorstats_prosemirror extends \dokuwiki\Extension\ActionP
 
     public function handleParseUnknown(Doku_Event $event)
     {
-        if (($event->data['node']['type'] ?? '') !== 'visitorstats') return;
+        $type = (string)($event->data['node']['type'] ?? '');
+        if ($type !== 'visitorstatstop') return;
 
         $event->data['newNode'] = new VisitorstatsNode($event->data['node'], $event->data['parent']);
         $event->preventDefault();

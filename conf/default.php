@@ -13,3 +13,4 @@ $conf['ignore_incoming_links'] = '';
 $conf['ignore_namespaces'] = '';
 $conf['max_log_window'] = 'all';
 $conf['auto_purge_logs'] = '0';
+$conf['show_in_editor_menu'] = '1';

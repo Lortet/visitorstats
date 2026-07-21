@@ -9,3 +9,4 @@ $lang['ignore_incoming_links'] 	 = 'Cocher pour ignorer les visites provenant d\
 $lang['ignore_namespaces']       = 'Namespaces à ignorer';
 $lang['max_log_window']          = 'Délai maximal d\'accessibilité des logs';
 $lang['auto_purge_logs']         = 'Supprimer automatiquement les fichiers de logs dépassant ce délai';
+$lang['show_in_editor_menu']     = "Afficher VisitorStats dans les menus d'edition (classique et ProseMirror) ?";

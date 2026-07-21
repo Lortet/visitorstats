@@ -8,36 +8,37 @@
 use dokuwiki\Extension\SyntaxPlugin;
 
 class syntax_plugin_visitorstats extends SyntaxPlugin {
+    private const TOP_TAG = 'visitorstatstop';
 	
     public function getType() { return 'substition'; } // substitution = remplacer la balise par du contenu
     public function getPType() { return 'block'; }
 	public function getSort() { return 200; } // priorité du plugin par rapport à d'autres
 	    public function handle($match, $state, $pos, Doku_Handler $handler) {
-	        $params = trim(substr($match, 15, -2)); // retirer {{visitorstats[...]}} et les espaces
+            $prefixLength = strlen('{{' . self::TOP_TAG . '>');
+	        $params = trim(substr($match, $prefixLength, -2)); // retirer {{visitorstatstop>...}}
 			$parts = explode('#', $params);
 			$period = $parts[0] ?? null;
 	    	$numberOfPages = $parts[1] ?? null;
 			$namespaces = $parts[2] ?? null;
-			$maxWindow = $parts[3] ?? null;
 
 	        return [
 				'period' => $period,
 				'numberOfPages' => $numberOfPages,
 				'namespaces' => $this->parseNamespacesFilter($namespaces),
-				'maxWindow' => $maxWindow,
 			];
 	    }
 
 	private $files = [];
 
 	// reconnait la syntaxe utilisé par l'utilisateur
-	public function connectTo($mode) { $this->Lexer->addSpecialPattern('{{visitorstats>.*?}}', $mode, 'plugin_visitorstats');}
+	public function connectTo($mode) {
+        $this->Lexer->addSpecialPattern('{{visitorstatstop>.*?}}', $mode, 'plugin_visitorstats');
+    }
 
 	    public function render($mode, Doku_Renderer $renderer, $data) {
 	        if ($mode === 'prosemirror' || $mode === 'metadata') return true;
 	        if ($mode !== 'xhtml') return false;
-	        if (!auth_isadmin()) return true;
-			$renderer->doc .= $this->renderEmbeddedDashboard($data);
+			$renderer->doc .= $this->renderTopPagesWidget($data);
 			return true;
 	    }
 
@@ -88,37 +89,83 @@ class syntax_plugin_visitorstats extends SyntaxPlugin {
 			]);
 		}
 
-		private function renderEmbeddedDashboard(array $options = []) {
-			$limit = isset($options['numberOfPages']) ? (int)$options['numberOfPages'] : 15;
-			if ($limit < 1) $limit = 15;
-			if ($limit > 100) $limit = 100;
+        private function renderTopPagesWidget(array $options = []) {
+            $limit = isset($options['numberOfPages']) ? (int)$options['numberOfPages'] : 10;
+            if ($limit < 1) $limit = 10;
+            if ($limit > 100) $limit = 100;
 
-			$maxWindow = $this->restrictWindowByRetention(
-				$this->normalizeWidgetWindow($options['maxWindow'] ?? '6m', '6m'),
-				$this->getConfiguredMaxWindow()
-			);
-			$window = $this->clampWindowToMax(
-				$this->normalizeWidgetWindow($options['period'] ?? '30d', '30d'),
-				$maxWindow
-			);
-			$namespaces = is_array($options['namespaces'] ?? null) ? $options['namespaces'] : [];
-			$scopeId = 'visitorstats_widget_' . substr(md5(json_encode([$window, $limit, $namespaces, $maxWindow])), 0, 10);
+            $maxWindow = $this->getConfiguredMaxWindow();
+            $window = $this->clampWindowToMax(
+                $this->normalizeWidgetWindow($options['period'] ?? '30d', '30d'),
+                $maxWindow
+            );
+            $namespaces = is_array($options['namespaces'] ?? null) ? $options['namespaces'] : [];
 
-			return $this->renderRangeDashboard([
-				'window' => $window,
-				'loadedWindow' => $maxWindow,
-				'limit' => $limit,
-				'order' => 'visits',
-				'namespaces' => $namespaces,
-				'scopeId' => $scopeId,
-				'chartIdSuffix' => $scopeId,
-				'syncCallbackName' => 'visitorstatsAdminSync_' . $scopeId,
-				'persistUrl' => false,
-				'renderControls' => true,
-				'windowLinkBuilder' => null,
-				'sortLinkBuilder' => null,
-			]);
-		}
+            [$startDate, $endDate] = $this->resolveAdminDateRange($window);
+            [$loadedStartDate, $loadedEndDate] = $this->resolveAdminDateRange($maxWindow);
+            $months = $this->monthsBetweenDates($loadedStartDate, $loadedEndDate);
+            $aggregates = $this->computeAggregatesForRange($months, $loadedStartDate, $loadedEndDate, $namespaces);
+            $currentAggregates = $this->sliceAggregatesByDateRange($aggregates, $startDate, $endDate);
+            $pageCounts = $this->finalizeRangePageCounts($currentAggregates['pageCounts'], 'visits');
+            $periodLabel = $this->buildTopPagesPeriodLabel($window);
+
+            $html = '<div class="visitorstats-top-pages">';
+            $html .= '<p class="visitorstats-range-text"><strong>' . hsc(sprintf($this->getLang('top_pages_title'), $limit)) . '</strong> '
+                . hsc(sprintf($this->getLang('top_pages_period'), $periodLabel))
+                . '</p>';
+
+            if (empty($pageCounts)) {
+                $html .= '<p class="visitorstats-empty">' . hsc($this->getLang('top_pages_empty')) . '</p>';
+                $html .= '</div>';
+                return $html;
+            }
+
+            $html .= $this->renderTopPagesSimpleList($pageCounts, $limit);
+            $html .= '</div>';
+            return $html;
+        }
+
+        private function renderTopPagesSimpleList(array $pageCounts, int $limit): string
+        {
+            global $conf;
+
+            if (empty($pageCounts)) {
+                return '<p class="visitorstats-empty">' . hsc($this->getLang('top_pages_empty')) . '</p>';
+            }
+
+            $rows = array_slice($pageCounts, 0, $limit, true);
+            $html = '<ol class="visitorstats-top-pages-list">';
+
+            foreach ($rows as $pageId => $row) {
+                $title = $this->resolveDisplayTitle((string)$pageId, (string)($conf['start'] ?? 'start'));
+                $html .= '<li>';
+                $html .= '<a href="' . hsc(wl((string)$pageId)) . '" target="_blank">';
+                $html .= hsc($title);
+                $html .= '</a>';
+                $html .= ' <small>(' . (int)($row['total'] ?? 0) . ')</small>';
+                $html .= '</li>';
+            }
+
+            $html .= '</ol>';
+            return $html;
+        }
+
+        private function buildTopPagesPeriodLabel(string $window): string
+        {
+            $labels = [
+                '1d' => '24h',
+                '7d' => '1 semaine',
+                '30d' => '1 mois',
+                '90d' => '3 mois',
+                '180d' => '180 jours',
+                '6m' => '6 mois',
+                '1y' => '1 an',
+                'thisyear' => 'le début de l’année',
+                'all' => 'toute la période',
+            ];
+
+            return $labels[$window] ?? $window;
+        }
 
 		private function renderRangeDashboard(array $options) {
 			$requestedWindow = $this->normalizeWindow($options['window'] ?? '30d');

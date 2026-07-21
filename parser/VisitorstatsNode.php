@@ -20,6 +20,6 @@ class VisitorstatsNode extends Node
         $attrs = $this->data['attrs'] ?? [];
         $syntax = trim((string)($attrs['syntax'] ?? ''));
         if ($syntax !== '') return $syntax;
-        return '{{visitorstats>30d#15##6m}}';
+        return '{{visitorstatstop>30d#10#}}';
     }
 }

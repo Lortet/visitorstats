@@ -12,3 +12,4 @@ $meta['ignore_admins'] = array('onoff');
 $meta['ignore_namespaces'] = array('string', '_pattern' => '/^($|\/.*\/.*$)/');
 $meta['max_log_window'] = array('multichoice', '_choices' => array('1d', '7d', '30d', '90d', '6m', '1y', 'thisyear', 'all'));
 $meta['auto_purge_logs'] = array('onoff');
+$meta['show_in_editor_menu'] = array('onoff');
